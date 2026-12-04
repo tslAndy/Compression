@@ -93,6 +93,39 @@ abstract class Compressor<T>
         return bitlist;
     }
 
+    protected byte[] DecodeFromTable(EntryReduced[] table, Bitlist payload, int uncompressedSize)
+    {
+        byte[] decompressed = new byte[uncompressedSize];
+
+        int index = 0;
+
+        BitlistIter iter = payload.GetIterator();
+        while (iter.TryPeekWordPadded(out int word))
+        {
+            for (int i = 0; i < table.Length; i++)
+            {
+                EntryReduced entry = table[i];
+
+                int shift = 32 - entry.length;
+                int check = (word ^ (entry.code << shift)) >> shift;
+
+                if (check == 0)
+                {
+                    decompressed[index++] = entry.byteValue;
+                    iter.PopBits(entry.length);
+                    break;
+                }
+            }
+        }
+
+        return decompressed;
+    }
+
+    protected EntryReduced[] GetReducedTable(IReadOnlyCollection<EntryReduced> table)
+    {
+        return table.Where(x => x.length != 0).OrderBy(x => x.length).ToArray();
+    }
+
     private record struct Entry(Node node, int code, int length);
     public record struct EntryReduced(int code, byte length, byte byteValue);
 
