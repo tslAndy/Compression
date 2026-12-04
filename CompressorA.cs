@@ -6,7 +6,7 @@ class CompressorA : Compressor<CompressorA.Data>
     public override Data Encode(byte[] payload)
     {
         IReadOnlyCollection<Node> tree = GetTree(payload);
-        IReadOnlyCollection<EntryReduced> table = GetTable(tree);
+        IReadOnlyCollection<EntryReduced> table = GetTable(tree, tree.Count - 1);
         Bitlist packedPayload = PackPayload(payload, table);
 
         // remove empty entries

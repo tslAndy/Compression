@@ -56,7 +56,7 @@ class CompressorB : Compressor<CompressorB.Data>
     public override Data Encode(byte[] payload)
     {
         IReadOnlyCollection<Node> tree = GetTree(payload);
-        IReadOnlyCollection<EntryReduced> table = GetTable(tree);
+        IReadOnlyCollection<EntryReduced> table = GetTable(tree, tree.Count - 1);
 
         Bitlist treePacked = PackTree(tree);
         Bitlist payloadPacked = PackPayload(payload, table);
@@ -67,7 +67,7 @@ class CompressorB : Compressor<CompressorB.Data>
     public override byte[] Decode(Data data)
     {
         IReadOnlyCollection<Node> tree = UnpackTree(data.tree);
-        EntryReduced[] table = GetReducedTable(GetTable(tree));
+        EntryReduced[] table = GetReducedTable(GetTable(tree, 0));
 
         return DecodeFromTable(table, data.payload, data.uncompressedSize);
     }

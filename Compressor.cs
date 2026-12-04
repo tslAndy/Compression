@@ -44,7 +44,7 @@ abstract class Compressor<T>
 
     // return full table with 256 entries (some can be empty)
     // it's faster to use full table to use direct mapping (byte to entry)
-    protected IReadOnlyCollection<EntryReduced> GetTable(IReadOnlyCollection<Node> tree)
+    protected IReadOnlyCollection<EntryReduced> GetTable(IReadOnlyCollection<Node> tree, int headIndex)
     {
         Array.Clear(_table); // table is cached, so needs to be cleared
 
@@ -52,7 +52,7 @@ abstract class Compressor<T>
         // so if head is leaf, it means there is only one node,
         // so it should have length of 1
         // otherwise it's branch, length of 0
-        Node head = tree.ElementAt(tree.Count - 1);
+        Node head = tree.ElementAt(headIndex);
         _queue.Enqueue(new Entry(head, 0, head.isLeaf ? 1 : 0));
 
         // fill prefix table
