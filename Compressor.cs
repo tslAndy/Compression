@@ -3,7 +3,7 @@ abstract class Compressor<T>
     private readonly PriorityQueue<Node, int> _heap = new();
     private readonly int[] _freqs = new int[256];
 
-    private readonly Stack<Entry> _stack = new();
+    private readonly Queue<Entry> _queue = new();
     private readonly EntryReduced[] _table = new EntryReduced[256];
 
     private readonly List<Node> _nodes = new();
@@ -53,10 +53,10 @@ abstract class Compressor<T>
         // so it should have length of 1
         // otherwise it's branch, length of 0
         Node head = tree.ElementAt(tree.Count - 1);
-        _stack.Push(new Entry(head, 0, head.isLeaf ? 1 : 0));
+        _queue.Enqueue(new Entry(head, 0, head.isLeaf ? 1 : 0));
 
         // fill prefix table
-        while (_stack.TryPop(out Entry entry))
+        while (_queue.TryDequeue(out Entry entry))
         {
             if (entry.node.isLeaf)
             {
@@ -68,11 +68,11 @@ abstract class Compressor<T>
                 continue;
             }
 
-            Node left = tree.ElementAt(entry.node.index);
-            Node right = tree.ElementAt(entry.node.index + 1);
+            Node left = tree.ElementAt(entry.node.childIndex);
+            Node right = tree.ElementAt(entry.node.childIndex + 1);
 
-            _stack.Push(new Entry(right, (entry.code << 1) | 1, entry.length + 1));
-            _stack.Push(new Entry(left, entry.code << 1, entry.length + 1));
+            _queue.Enqueue(new Entry(right, (entry.code << 1) | 1, entry.length + 1));
+            _queue.Enqueue(new Entry(left, entry.code << 1, entry.length + 1));
         }
 
         return _table;
@@ -121,7 +121,7 @@ abstract class Compressor<T>
             }
         }
 
-        public int index
+        public int childIndex
         {
             get
             {
