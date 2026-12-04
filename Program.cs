@@ -1,6 +1,4 @@
-﻿
-
-using System.Diagnostics;
+﻿using System.Diagnostics;
 
 class Program
 {
@@ -32,13 +30,12 @@ class Program
 // 1.   Adaptive Version
 // 2.   LZ + Huffman
 
-
 static class Huffman
 {
     // TODO: remove, test only
     public static Data Encode(byte[] payload)
     {
-        EntryReduced[] table = GetTable(payload);
+        EntryReduced[] table = GetTableEntries(payload);
 
         // convert payload to bits
         // for faster convertion, use full table with direct mapping
@@ -94,18 +91,14 @@ static class Huffman
         return decompressed;
     }
 
-    // return full table with 256 entries (some can be empty)
-    // it's faster to use full table to use direct mapping (byte to entry)
-    // instead of searching in reduced array
-    private static EntryReduced[] GetTable(byte[] payload)
+    // last element is tree head 
+    private static List<Node> GetTree(byte[] payload)
     {
-        // All allocations at the beginning
-        Stack<Entry> stack = new();
         List<Node> nodes = new();
 
         // Set initial capacity to 256 for heap and freqs
         PriorityQueue<Node, int> heap = new(256);
-        EntryReduced[] table = new EntryReduced[256];
+        //EntryReduced[] table = new EntryReduced[256];
         int[] freqs = new int[256];
 
         // count payload frequencies
@@ -130,12 +123,25 @@ static class Huffman
             heap.Enqueue(Node.Branch(nodes.Count - 2), leftFreq + rightFreq);
         }
 
-        // push final node to the stack
-        Node head = heap.Dequeue();
+        nodes.Add(heap.Dequeue());
+        return nodes;
+    }
+
+    // return full table with 256 entries (some can be empty)
+    // it's faster to use full table to use direct mapping (byte to entry)
+    // instead of searching in reduced array
+    private static EntryReduced[] GetTableEntries(byte[] payload)
+    {
+        // All allocations at the beginning
+        List<Node> tree = GetTree(payload);
+        Stack<Entry> stack = new();
+        EntryReduced[] table = new EntryReduced[256];
+
         // problem happens if there is only 1 byte value
         // so if head is leaf, it means there is only one node,
         // so it should have length of 1
-        // otherwise it's branch, length of 0 
+        // otherwise it's branch, length of 0
+        Node head = tree[^1];
         stack.Push(new Entry(head, 0, head.isLeaf ? 1 : 0));
 
         // fill prefix table
@@ -151,8 +157,8 @@ static class Huffman
                 continue;
             }
 
-            Node left = nodes[entry.node.childIndex];
-            Node right = nodes[entry.node.childIndex + 1];
+            Node left = tree[entry.node.index];
+            Node right = tree[entry.node.index + 1];
 
             stack.Push(new Entry(right, (entry.code << 1) | 1, entry.length + 1));
             stack.Push(new Entry(left, entry.code << 1, entry.length + 1));
@@ -185,7 +191,7 @@ struct Node
         }
     }
 
-    public int childIndex
+    public int index
     {
         get
         {
@@ -284,8 +290,8 @@ class Bitlist
 
 struct BitlistIter
 {
-    private List<int> _nums;
-    private int _lastShift;
+    private readonly List<int> nums;
+    private readonly int lastShift;
 
     private int _index,
         _shift;
@@ -294,12 +300,29 @@ struct BitlistIter
 
     public BitlistIter(List<int> nums, int lastShift)
     {
-        _nums = nums;
-        _lastShift = lastShift;
+        this.nums = nums;
+        this.lastShift = lastShift;
+    }
+
+    // LSB notation, 0 or 1
+    public bool TryPeekBit(out int val)
+    {
+        val = default;
+        if (_finished)
+            return false;
+
+        //     x
+        // 0 1 2 3 4 5 6 7 
+        // shift = 2
+        // 7 - 2 = 5, x moved 5 bits to the right
+        val = (nums[_index] >> (31 - _shift)) & 1;
+        return true;
     }
 
     // Peek 32 bits from current offset
     // Word can be split between 2 elements
+    // if have some bits left, but their amount is less than 32
+    // will be right padded
     public bool TryPeekWord(out int val)
     {
         val = default;
@@ -313,10 +336,10 @@ struct BitlistIter
         int rightLen = _shift;
         int rightMask = (1 << rightLen) - 1;
 
-        int left = (_nums[_index] & leftMask) << (32 - leftLen);
+        int left = (nums[_index] & leftMask) << (32 - leftLen);
         int right =
-            (rightLen != 0 && _index + 1 < _nums.Count)
-                ? ((_nums[_index + 1] >> (32 - rightLen)) & rightMask)
+            (rightLen != 0 && _index + 1 < nums.Count)
+                ? ((nums[_index + 1] >> (32 - rightLen)) & rightMask)
                 : 0;
 
         val = left | right;
@@ -327,7 +350,7 @@ struct BitlistIter
     {
         _shift += count;
 
-        if (_index == _nums.Count - 1 && _shift == _lastShift)
+        if (_index == nums.Count - 1 && _shift == lastShift)
         {
             _finished = true;
             return;
