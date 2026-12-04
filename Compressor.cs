@@ -11,7 +11,7 @@ abstract class Compressor<T>
     public abstract T Encode(byte[] payload);
     public abstract byte[] Decode(T data);
 
-    // last element is tree head 
+    // last element is tree head
     protected IReadOnlyCollection<Node> GetTree(byte[] payload)
     {
         _nodes.Clear(); // nodes shared, clean before usage
@@ -30,21 +30,30 @@ abstract class Compressor<T>
             _heap.TryDequeue(out Node left, out int leftFreq);
             _heap.TryDequeue(out Node right, out int rightFreq);
 
-            _nodes.Add(left);
             _nodes.Add(right);
+            _nodes.Add(left);
 
             // instead of making Node class, it's implemented as struct
-            // references bI<Noetween structs aren't possible, so put to the list
-            _heap.Enqueue(Node.Branch(_nodes.Count - 2), leftFreq + rightFreq);
+            // references between structs aren't possible, so put to the list
+            _heap.Enqueue(Node.Branch(_nodes.Count - 1), leftFreq + rightFreq);
         }
 
         _nodes.Add(_heap.Dequeue());
+
+        _nodes.Reverse();
+        for (int i = 0; i < _nodes.Count; i++)
+        {
+            Node node = _nodes[i];
+            if (!node.isLeaf)
+                _nodes[i] = Node.Branch(_nodes.Count - 1 - node.childIndex);
+        }
+
         return _nodes;
     }
 
     // return full table with 256 entries (some can be empty)
     // it's faster to use full table to use direct mapping (byte to entry)
-    protected IReadOnlyCollection<EntryReduced> GetTable(IReadOnlyCollection<Node> tree, int headIndex)
+    protected IReadOnlyCollection<EntryReduced> GetTable(IReadOnlyCollection<Node> tree)
     {
         Array.Clear(_table); // table is cached, so needs to be cleared
 
@@ -52,7 +61,7 @@ abstract class Compressor<T>
         // so if head is leaf, it means there is only one node,
         // so it should have length of 1
         // otherwise it's branch, length of 0
-        Node head = tree.ElementAt(headIndex);
+        Node head = tree.ElementAt(0);
         _queue.Enqueue(new Entry(head, 0, head.isLeaf ? 1 : 0));
 
         // fill prefix table
@@ -127,6 +136,7 @@ abstract class Compressor<T>
     }
 
     private record struct Entry(Node node, int code, int length);
+
     public record struct EntryReduced(short code, byte length, byte byteValue);
 
     // Can be lead or branch.

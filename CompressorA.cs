@@ -1,4 +1,3 @@
-
 class CompressorA : Compressor<CompressorA.Data>
 {
     public record Data(EntryReduced[] table, Bitlist payload, int uncompressedSize);
@@ -6,7 +5,7 @@ class CompressorA : Compressor<CompressorA.Data>
     public override Data Encode(byte[] payload)
     {
         IReadOnlyCollection<Node> tree = GetTree(payload);
-        IReadOnlyCollection<EntryReduced> table = GetTable(tree, tree.Count - 1);
+        IReadOnlyCollection<EntryReduced> table = GetTable(tree);
         Bitlist packedPayload = PackPayload(payload, table);
 
         // remove empty entries
@@ -16,5 +15,6 @@ class CompressorA : Compressor<CompressorA.Data>
         return new Data(reducedTable, packedPayload, payload.Length);
     }
 
-    public override byte[] Decode(Data data) => DecodeFromTable(data.table, data.payload, data.uncompressedSize);
+    public override byte[] Decode(Data data) =>
+        DecodeFromTable(data.table, data.payload, data.uncompressedSize);
 }
