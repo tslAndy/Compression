@@ -61,7 +61,7 @@ abstract class Compressor<T>
             if (entry.node.isLeaf)
             {
                 _table[entry.node.byteValue] = new EntryReduced(
-                    entry.code,
+                    (short)entry.code,
                     (byte)entry.length,
                     entry.node.byteValue
                 );
@@ -127,7 +127,7 @@ abstract class Compressor<T>
     }
 
     private record struct Entry(Node node, int code, int length);
-    public record struct EntryReduced(int code, byte length, byte byteValue);
+    public record struct EntryReduced(short code, byte length, byte byteValue);
 
     // Can be lead or branch.
     // instead of saving both _character and _childIndex
