@@ -103,7 +103,7 @@ struct BitlistIter
         return tempIndex <= lastIndex;
     }
 
-    public bool IsFinished() => HasBits(1);
+    public bool IsFinished() => !HasBits(1);
 
     // Peek 32 bits from current offset
     // Word can be split between 2 elements
