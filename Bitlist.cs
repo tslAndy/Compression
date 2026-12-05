@@ -3,6 +3,8 @@ class Bitlist
     public List<int> nums = new();
     public int lastShift;
 
+    public ulong bits => 32 * (ulong)nums.Count + (ulong)lastShift;
+
     // code passed with lsb
     public void Push(int code, int length)
     {
