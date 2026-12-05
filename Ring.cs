@@ -20,32 +20,6 @@ class Ring<T>
             _count++;
     }
 
-    public T PopLast()
-    {
-        if (_count == 0)
-            throw new Exception("Can not pop, ring is empty");
-
-        int clamped = (_head + _count - 1) % _data.Length;
-        T val = _data[clamped];
-
-        _count--;
-
-        return val;
-    }
-
-    public T PopFirst()
-    {
-        if (_count == 0)
-            throw new Exception("Can not pop, ring is empty");
-
-        T val = _data[_head];
-
-        _head = (_head + 1) % _data.Length;
-        _count--;
-
-        return val;
-    }
-
     public T this[int index]
     {
         get
