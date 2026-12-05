@@ -1,9 +1,5 @@
 class LZCompressor
 {
-    // ushort index
-    // byte   length
-    // byte   value
-
     private const int BUFFER_LENGTH = 4096; // 4 KB buffer
     private const int MAX_SEQ_LENGTH = 255; // detect sequences up to 255 bytes
 
@@ -43,39 +39,62 @@ class LZCompressor
         List<LZNode> nodes = new List<LZNode>();
         Ring<byte> buffer = new Ring<byte>(BUFFER_LENGTH);
 
-        // TODO: save compressed count
+
+        const int CACHE_SIZE = 32;
+        Span<int> cache = stackalloc int[CACHE_SIZE];
+        LockedSpanRing<int> ring = new LockedSpanRing<int>(cache);
+
 
         int payloadIndex = 0;
         while (payloadIndex < payload.Length)
         {
             byte byteValue = payload[payloadIndex];
 
-            // WARNING: index should be saved as index + 1
+            int bestIndex = -1, bestLength = -1;
 
-            int bestIndex = -1;
-            int bestLength = -1;
+            // cache reset
+            ring.Clear();
 
-            // TODO: optimize with substring search
-
-            // сделать мальнькую оптимизацию
-            // на каждой итерации очищать массив
-            // если во время проверки последовательности встречаем такой же символ как начальный
-            // то заносим в массив (до максимальног количества)
-            // затем если массив пустой, то итерируем побайтово, иначе берем значения из массива пока не закончились
-
-
-            // search for best sequence
-            for (int bufferIndex = 0; bufferIndex < buffer.Count; bufferIndex++)
+            int bufferIndex = 0;
+            while (bufferIndex < buffer.Count)
             {
                 if (buffer[bufferIndex] != byteValue)
+                {
+                    bufferIndex++;
                     continue;
+                }
 
                 int scanLength = Math.Min(Math.Min(payload.Length - payloadIndex, buffer.Count - bufferIndex), MAX_SEQ_LENGTH);
 
                 int length = 1;
                 for (int offset = 1; offset < scanLength; offset++)
                 {
-                    if (payload[payloadIndex + offset] == buffer[bufferIndex + offset])
+                    int tempPayloadIndex = payloadIndex + offset;
+                    int tempBufferIndex = bufferIndex + offset;
+
+                    byte tempPayloadValue = payload[tempPayloadIndex];
+                    byte tempBufferValue = buffer[tempBufferIndex];
+
+                    // if during buffer search was found same byte as starting
+                    // we can store index, so on next step we can skip several elements
+                    if (tempBufferValue == byteValue)
+                    {
+                        if (ring.TryPeekLast(out int cacheLast))
+                        {
+                            // we need to store index only if it's greater than last added to ring 
+                            // otherwise this index was already considered before
+                            if (tempBufferIndex > cacheLast)
+                            {
+                                ring.Push(tempBufferIndex);
+                            }
+                        }
+                        else
+                        {
+                            ring.Push(tempBufferIndex);
+                        }
+                    }
+
+                    if (tempPayloadValue == tempBufferValue)
                         length++;
                     else
                         break;
@@ -86,6 +105,11 @@ class LZCompressor
                     bestIndex = bufferIndex;
                     bestLength = length;
                 }
+
+                if (ring.TryPopFirst(out int nextBufferIndex))
+                    bufferIndex = nextBufferIndex;
+                else
+                    bufferIndex++;
             }
 
             if (bestIndex == -1)

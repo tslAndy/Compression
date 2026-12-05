@@ -1,6 +1,6 @@
 public record struct LZNode(int index, int length, byte byteValue);
 
-public record struct LZNodeReduced(ushort index, ushort length, byte byteValue);
+public record struct LZNodeReduced(ushort index, byte length, byte byteValue);
 
 public record struct Entry(Node node, int code, int length);
 
