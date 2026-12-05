@@ -2,12 +2,9 @@ class CompressorB : Compressor<CompressorB.Data>
 {
     public record Data(Bitlist tree, Bitlist payload, int uncompressedSize);
 
-    private readonly Queue<Node> _queue = new();
-    private readonly List<Node> _treeDecomp = new();
-
-    private IReadOnlyCollection<Node> UnpackTree(Bitlist packedTable)
+    private Node[] UnpackTree(Bitlist packedTable)
     {
-        _treeDecomp.Clear();
+        List<Node> tree = new();
 
         int index = 0;
 
@@ -16,26 +13,27 @@ class CompressorB : Compressor<CompressorB.Data>
         {
             if (bit == 0)
             {
-                _treeDecomp.Add(Node.Branch(index + 1));
+                tree.Add(Node.Branch(index + 1));
                 index += 2;
             }
             else
             {
-                _treeDecomp.Add(Node.Leaf((byte)iter.PopBits(8)));
+                tree.Add(Node.Leaf((byte)iter.PopBits(8)));
             }
         }
 
-        return _treeDecomp;
+        return tree.ToArray();
     }
 
-    private Bitlist PackTree(IReadOnlyCollection<Node> tree)
+    private Bitlist PackTree(Node[] tree)
     {
+        Queue<Node> queue = new();
         Bitlist bitlist = new();
 
-        _queue.Enqueue(tree.ElementAt(0));
+        queue.Enqueue(tree[0]);
 
         // write tree
-        while (_queue.TryDequeue(out Node node))
+        while (queue.TryDequeue(out Node node))
         {
             if (node.isLeaf)
             {
@@ -45,8 +43,8 @@ class CompressorB : Compressor<CompressorB.Data>
             }
 
             bitlist.Push(0, 1);
-            _queue.Enqueue(tree.ElementAt(node.childIndex));
-            _queue.Enqueue(tree.ElementAt(node.childIndex + 1));
+            queue.Enqueue(tree[node.childIndex]);
+            queue.Enqueue(tree[node.childIndex + 1]);
         }
 
         return bitlist;
@@ -54,8 +52,8 @@ class CompressorB : Compressor<CompressorB.Data>
 
     public override Data Encode(byte[] payload)
     {
-        IReadOnlyCollection<Node> tree = GetTree(payload);
-        IReadOnlyCollection<EntryReduced> table = GetTable(tree);
+        Node[] tree = GetTree(payload);
+        EntryReduced[] table = GetTable(tree);
 
         Bitlist treePacked = PackTree(tree);
         Bitlist payloadPacked = PackPayload(payload, table);
@@ -65,7 +63,7 @@ class CompressorB : Compressor<CompressorB.Data>
 
     public override byte[] Decode(Data data)
     {
-        IReadOnlyCollection<Node> tree = UnpackTree(data.tree);
+        Node[] tree = UnpackTree(data.tree);
         EntryReduced[] table = GetReducedTable(GetTable(tree));
 
         return DecodeFromTable(table, data.payload, data.uncompressedSize);

@@ -1,75 +1,95 @@
 abstract class Compressor<T>
 {
-    private readonly PriorityQueue<Node, int> _heap = new();
-    private readonly int[] _freqs = new int[256];
-
-    private readonly Queue<Entry> _queue = new();
-    private readonly EntryReduced[] _table = new EntryReduced[256];
-
-    private readonly List<Node> _nodes = new();
-
     public abstract T Encode(byte[] payload);
     public abstract byte[] Decode(T data);
 
-    // last element is tree head
-    protected IReadOnlyCollection<Node> GetTree(byte[] payload)
+    protected Node[] GetTree(byte[] payload)
     {
-        _nodes.Clear(); // nodes shared, clean before usage
+        List<Node> nodes = new();
+        PriorityQueue<Node, int> heap = new();
+        int[] freqs = new int[256];
 
         // count payload frequencies
         for (int i = 0; i < payload.Length; i++)
-            _freqs[payload[i]]++;
+            freqs[payload[i]]++;
 
         // add nodes to heap
-        for (int i = 0; i < _freqs.Length; i++)
-            if (_freqs[i] != 0)
-                _heap.Enqueue(Node.Leaf((byte)i), _freqs[i]);
+        for (int i = 0; i < freqs.Length; i++)
+            if (freqs[i] != 0)
+                heap.Enqueue(Node.Leaf((byte)i), freqs[i]);
 
-        while (_heap.Count > 1)
+        while (heap.Count > 1)
         {
-            _heap.TryDequeue(out Node left, out int leftFreq);
-            _heap.TryDequeue(out Node right, out int rightFreq);
+            heap.TryDequeue(out Node right, out int rightFreq);
+            heap.TryDequeue(out Node left, out int leftFreq);
 
-            _nodes.Add(right);
-            _nodes.Add(left);
+            nodes.Add(right);
+            nodes.Add(left);
 
             // instead of making Node class, it's implemented as struct
             // references between structs aren't possible, so put to the list
-            _heap.Enqueue(Node.Branch(_nodes.Count - 1), leftFreq + rightFreq);
+            heap.Enqueue(Node.Branch(nodes.Count - 1), leftFreq + rightFreq);
         }
 
-        _nodes.Add(_heap.Dequeue());
+        nodes.Add(heap.Dequeue());
 
-        _nodes.Reverse();
-        for (int i = 0; i < _nodes.Count; i++)
+        nodes.Reverse();
+        for (int i = 0; i < nodes.Count; i++)
         {
-            Node node = _nodes[i];
+            Node node = nodes[i];
             if (!node.isLeaf)
-                _nodes[i] = Node.Branch(_nodes.Count - 1 - node.childIndex);
+                nodes[i] = Node.Branch(nodes.Count - 1 - node.childIndex);
         }
 
-        return _nodes;
+        return nodes.ToArray();
     }
 
-    // return full table with 256 entries (some can be empty)
-    // it's faster to use full table to use direct mapping (byte to entry)
-    protected IReadOnlyCollection<EntryReduced> GetTable(IReadOnlyCollection<Node> tree)
+    protected Entry[] GetTreeEntries(byte[] payload)
     {
-        Array.Clear(_table); // table is cached, so needs to be cleared
+        Queue<Entry> queue = new();
+        Node[] tree = GetTree(payload);
+
+        Node head = tree[0];
+        queue.Enqueue(new Entry(head, 0, head.isLeaf ? 1 : 0));
+
+        List<Entry> entries = new();
+
+        // fill prefix table
+        while (queue.TryDequeue(out Entry entry))
+        {
+            entries.Add(entry);
+
+            if (entry.node.isLeaf)
+                continue;
+
+            Node left = tree[entry.node.childIndex];
+            Node right = tree[entry.node.childIndex + 1];
+
+            queue.Enqueue(new Entry(left, entry.code << 1, entry.length + 1));
+            queue.Enqueue(new Entry(right, (entry.code << 1) | 1, entry.length + 1));
+        }
+
+        return entries.ToArray();
+    }
+
+    protected EntryReduced[] GetTable(Node[] tree)
+    {
+        EntryReduced[] table = new EntryReduced[256];
+        Queue<Entry> queue = new();
 
         // problem happens if there is only 1 byte value
         // so if head is leaf, it means there is only one node,
         // so it should have length of 1
         // otherwise it's branch, length of 0
-        Node head = tree.ElementAt(0);
-        _queue.Enqueue(new Entry(head, 0, head.isLeaf ? 1 : 0));
+        Node head = tree[0];
+        queue.Enqueue(new Entry(head, 0, head.isLeaf ? 1 : 0));
 
         // fill prefix table
-        while (_queue.TryDequeue(out Entry entry))
+        while (queue.TryDequeue(out Entry entry))
         {
             if (entry.node.isLeaf)
             {
-                _table[entry.node.byteValue] = new EntryReduced(
+                table[entry.node.byteValue] = new EntryReduced(
                     (short)entry.code,
                     (byte)entry.length,
                     entry.node.byteValue
@@ -77,17 +97,17 @@ abstract class Compressor<T>
                 continue;
             }
 
-            Node left = tree.ElementAt(entry.node.childIndex);
-            Node right = tree.ElementAt(entry.node.childIndex + 1);
+            Node left = tree[entry.node.childIndex];
+            Node right = tree[entry.node.childIndex + 1];
 
-            _queue.Enqueue(new Entry(right, (entry.code << 1) | 1, entry.length + 1));
-            _queue.Enqueue(new Entry(left, entry.code << 1, entry.length + 1));
+            queue.Enqueue(new Entry(left, entry.code << 1, entry.length + 1));
+            queue.Enqueue(new Entry(right, (entry.code << 1) | 1, entry.length + 1));
         }
 
-        return _table;
+        return table;
     }
 
-    protected Bitlist PackPayload(byte[] payload, IReadOnlyCollection<EntryReduced> table)
+    protected Bitlist PackPayload(byte[] payload, EntryReduced[] table)
     {
         // convert payload to bits
         // for faster convertion, use full table with direct mapping
@@ -95,7 +115,7 @@ abstract class Compressor<T>
         Bitlist bitlist = new();
         for (int i = 0; i < payload.Length; i++)
         {
-            EntryReduced entry = table.ElementAt(payload[i]);
+            EntryReduced entry = table[payload[i]];
             bitlist.Push(entry.code, entry.length);
         }
 
@@ -130,48 +150,9 @@ abstract class Compressor<T>
         return decompressed;
     }
 
-    protected EntryReduced[] GetReducedTable(IReadOnlyCollection<EntryReduced> table)
+    protected EntryReduced[] GetReducedTable(EntryReduced[] table)
     {
         return table.Where(x => x.length != 0).OrderBy(x => x.length).ToArray();
     }
-
-    private record struct Entry(Node node, int code, int length);
-
-    public record struct EntryReduced(short code, byte length, byte byteValue);
-
-    // Can be lead or branch.
-    // instead of saving both _character and _childIndex
-    // can be used only one variable
-    protected struct Node
-    {
-        private readonly int _data;
-
-        private Node(int data) => _data = data;
-
-        public static Node Leaf(byte data) => new Node(data);
-
-        public static Node Branch(int childIndex) => new Node(-childIndex - 1);
-
-        public bool isLeaf => _data >= 0;
-
-        public byte byteValue
-        {
-            get
-            {
-                if (!isLeaf)
-                    throw new Exception("Node is branch");
-                return (byte)_data;
-            }
-        }
-
-        public int childIndex
-        {
-            get
-            {
-                if (isLeaf)
-                    throw new Exception("Node is leaf");
-                return -_data - 1;
-            }
-        }
-    }
 }
+

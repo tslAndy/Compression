@@ -4,8 +4,8 @@ class CompressorA : Compressor<CompressorA.Data>
 
     public override Data Encode(byte[] payload)
     {
-        IReadOnlyCollection<Node> tree = GetTree(payload);
-        IReadOnlyCollection<EntryReduced> table = GetTable(tree);
+        Node[] tree = GetTree(payload);
+        EntryReduced[] table = GetTable(tree);
         Bitlist packedPayload = PackPayload(payload, table);
 
         // remove empty entries
