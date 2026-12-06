@@ -5,8 +5,8 @@ namespace Compression;
 [MemoryPackable]
 public partial class Bitlist
 {
-    public List<int> nums = new();
-    public int lastShift;
+    private List<int> _nums = new();
+    private int _lastShift;
 
     // code passed with lsb
     public void Push(int code, int length)
@@ -14,22 +14,22 @@ public partial class Bitlist
         if (length > 32)
             throw new ArgumentException("Length can not be greater than 32");
 
-        if (lastShift == 32 || nums.Count == 0)
+        if (_lastShift == 32 || _nums.Count == 0)
         {
             // move to left, msb
-            nums.Add(code << (32 - length));
-            lastShift = length;
+            _nums.Add(code << (32 - length));
+            _lastShift = length;
             return;
         }
 
-        if (lastShift + length <= 32)
+        if (_lastShift + length <= 32)
         {
-            nums[^1] = nums[^1] | (code << (32 - lastShift - length));
-            lastShift += length;
+            _nums[^1] = _nums[^1] | (code << (32 - _lastShift - length));
+            _lastShift += length;
             return;
         }
 
-        int leftLen = 32 - lastShift;
+        int leftLen = 32 - _lastShift;
         int rightLen = length - leftLen;
 
         int leftMask = (1 << leftLen) - 1; // ^(leftLen >> 5) not required, leftLen < 32
@@ -38,13 +38,13 @@ public partial class Bitlist
         int left = (code >> rightLen) & leftMask; // code >> rightLen remove right part
         int right = (code & rightMask) << (32 - rightLen);
 
-        nums[^1] = nums[^1] | left;
-        nums.Add(right);
+        _nums[^1] = _nums[^1] | left;
+        _nums.Add(right);
 
-        lastShift = lastShift + length - 32;
+        _lastShift = _lastShift + length - 32;
     }
 
-    public BitlistIter GetIterator() => new BitlistIter(nums, lastShift);
+    public BitlistIter GetIterator() => new BitlistIter(_nums, _lastShift);
 }
 
 public struct BitlistIter
