@@ -1,9 +1,12 @@
-class Bitlist
+using MemoryPack;
+
+namespace Compression;
+
+[MemoryPackable]
+public partial class Bitlist
 {
     public List<int> nums = new();
     public int lastShift;
-
-    public ulong bits => 32 * (ulong)nums.Count + (ulong)lastShift;
 
     // code passed with lsb
     public void Push(int code, int length)
@@ -44,7 +47,7 @@ class Bitlist
     public BitlistIter GetIterator() => new BitlistIter(nums, lastShift);
 }
 
-struct BitlistIter
+public struct BitlistIter
 {
     private readonly List<int> nums;
     private readonly int lastShift;

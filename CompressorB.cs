@@ -1,6 +1,11 @@
-class CompressorB : Compressor<CompressorB.Data>
+using MemoryPack;
+
+namespace Compression;
+
+public partial class CompressorB : HuffmanCompressor
 {
-    public record Data(Bitlist tree, Bitlist payload, int uncompressedSize);
+    [MemoryPackable]
+    private partial record Data(Bitlist tree, Bitlist payload, int uncompressedSize);
 
     private Node[] UnpackTree(Bitlist packedTable)
     {
@@ -50,7 +55,7 @@ class CompressorB : Compressor<CompressorB.Data>
         return bitlist;
     }
 
-    public override Data Encode(byte[] payload)
+    public override byte[] Compress(byte[] payload)
     {
         Node[] tree = GetTree(payload);
         EntryReduced[] table = GetTable(tree);
@@ -58,11 +63,13 @@ class CompressorB : Compressor<CompressorB.Data>
         Bitlist treePacked = PackTree(tree);
         Bitlist payloadPacked = PackPayload(payload, table);
 
-        return new Data(treePacked, payloadPacked, payload.Length);
+        Data data = new Data(treePacked, payloadPacked, payload.Length);
+        return MemoryPackSerializer.Serialize(data);
     }
 
-    public override byte[] Decode(Data data)
+    public override byte[] Decompress(byte[] compressed)
     {
+        Data data = MemoryPackSerializer.Deserialize<Data>(compressed);
         Node[] tree = UnpackTree(data.tree);
         EntryReduced[] table = GetReducedTable(GetTable(tree));
 

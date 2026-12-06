@@ -1,11 +1,15 @@
+namespace Compression;
+
 ref struct LockedSpanRing<T>
 {
     private Span<T> _data;
-    private int _head, _count;
+    private int _head,
+        _count;
 
     public LockedSpanRing(Span<T> span) => _data = span;
 
     public void Clear() => _head = _count = 0;
+
     public int Count => _count;
 
     public void Push(T val)

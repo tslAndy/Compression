@@ -1,6 +1,11 @@
-class CompressorC : Compressor<CompressorC.Data>
+using MemoryPack;
+
+namespace Compression;
+
+public partial class CompressorC : HuffmanCompressor
 {
-    public record Data(Bitlist tree, Bitlist payload, int uncompressedSize);
+    [MemoryPackable]
+    private partial record Data(Bitlist tree, Bitlist payload, int uncompressedSize);
 
     private Node[] UnpackTree(Bitlist treePacked)
     {
@@ -35,18 +40,8 @@ class CompressorC : Compressor<CompressorC.Data>
         return tree.ToArray();
     }
 
-    public override byte[] Decode(Data data)
+    private (Bitlist tree, EntryReduced[] table) PackTree(Entry[] tree)
     {
-        Node[] tree = UnpackTree(data.tree);
-        EntryReduced[] table = GetReducedTable(GetTable(tree));
-
-        return DecodeFromTable(table, data.payload, data.uncompressedSize);
-    }
-
-    public override Data Encode(byte[] payload)
-    {
-        Entry[] tree = GetTreeEntries(payload);
-
         EntryReduced[] table = new EntryReduced[256];
         Bitlist treePacked = new();
 
@@ -126,7 +121,25 @@ class CompressorC : Compressor<CompressorC.Data>
             levelStart = levelEnd;
         }
 
+        return (treePacked, table);
+    }
+
+    public override byte[] Compress(byte[] payload)
+    {
+        Entry[] tree = GetTreeEntries(payload);
+        (Bitlist treePacked, EntryReduced[] table) = PackTree(tree);
         Bitlist payloadPacked = PackPayload(payload, table);
-        return new Data(treePacked, payloadPacked, payload.Length);
+
+        Data data = new Data(treePacked, payloadPacked, payload.Length);
+        return MemoryPackSerializer.Serialize(data);
+    }
+
+    public override byte[] Decompress(byte[] compressed)
+    {
+        Data data = MemoryPackSerializer.Deserialize<Data>(compressed);
+        Node[] tree = UnpackTree(data.tree);
+        EntryReduced[] table = GetReducedTable(GetTable(tree));
+
+        return DecodeFromTable(table, data.payload, data.uncompressedSize);
     }
 }

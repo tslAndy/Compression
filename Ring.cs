@@ -1,3 +1,5 @@
+namespace Compression;
+
 class Ring<T>
 {
     private readonly T[] _data;

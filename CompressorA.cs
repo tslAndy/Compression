@@ -1,8 +1,13 @@
-class CompressorA : Compressor<CompressorA.Data>
-{
-    public record Data(EntryReduced[] table, Bitlist payload, int uncompressedSize);
+using MemoryPack;
 
-    public override Data Encode(byte[] payload)
+namespace Compression;
+
+public partial class CompressorA : HuffmanCompressor
+{
+    [MemoryPackable]
+    private partial record Data(EntryReduced[] table, Bitlist payload, int uncompressedSize);
+
+    public override byte[] Compress(byte[] payload)
     {
         Node[] tree = GetTree(payload);
         EntryReduced[] table = GetTable(tree);
@@ -12,9 +17,13 @@ class CompressorA : Compressor<CompressorA.Data>
         // sort by length so entries who met frequently are in the beginning
         // improve decoding speedFill
         EntryReduced[] reducedTable = GetReducedTable(table);
-        return new Data(reducedTable, packedPayload, payload.Length);
+        Data data = new Data(reducedTable, packedPayload, payload.Length);
+        return MemoryPackSerializer.Serialize(data);
     }
 
-    public override byte[] Decode(Data data) =>
-        DecodeFromTable(data.table, data.payload, data.uncompressedSize);
+    public override byte[] Decompress(byte[] compressed)
+    {
+        Data data = MemoryPackSerializer.Deserialize<Data>(compressed);
+        return DecodeFromTable(data.table, data.payload, data.uncompressedSize);
+    }
 }
