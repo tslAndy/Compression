@@ -5,8 +5,13 @@ namespace Compression;
 [MemoryPackable]
 public partial class Bitlist
 {
+    [MemoryPackInclude]
     private List<int> _nums = new();
+
+    [MemoryPackInclude]
     private int _lastShift;
+
+    public ulong count => 4 * (ulong)_nums.Count;
 
     // code passed with lsb
     public void Push(int code, int length)
